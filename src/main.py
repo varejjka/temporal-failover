@@ -119,11 +119,11 @@ def getConfig():
     result["temporalHosts"] = {i.strip() for i in os.getenv("TEMPORAL_HOSTS", "temporal-frontend").split(",")}
     result["temporalNamespaces"] = [i.strip() for i in os.getenv("TEMPORAL_NAMESPACES", "default").split(",")]
     result["temporalHttpApiProto"] = os.getenv("TEMPORAL_HTTP_API_PROTO", "http")
-    result["temporalHttpApiUrl"] = os.getenv("TEMPORAL_HTTP_API_URL", "http://temporal-haproxy:7243") # load balancer url!
+    result["temporalHttpApiProxyUrl"] = os.getenv("TEMPORAL_HTTP_API_PROXY_URL", "http://temporal-haproxy:7243") # load balancer url!
     result["temporalHttpApiPort"] = os.getenv("TEMPORAL_HTTP_API_PORT", "7243")
     result["temporalGrpcPort"] = os.getenv("TEMPORAL_GRPC_PORT", "7233")
     result["nodeId"] = int(os.getenv("NODE_ID", "1"))
-    result["nodeTimeout"] = int(os.getenv("NODE_TIMEOUT_SECONDS", "30")) # time after which a node is considered dead
+    result["nodeTimeout"] = int(os.getenv("NODE_TIMEOUT_SECONDS", "20")) # time after which a node is considered dead
     result["allNodesIds"] = {int(i.strip()) for i in os.getenv("ALL_NODE_IDS", "1,2,3").split(",")}
     result["etcdHost"] = os.getenv("ETCD_HOST", "temporal-haproxy")
     result["etcdPort"] = os.getenv("ETCD_PORT", "2379")
@@ -149,7 +149,7 @@ def initLeader(): # Первоначальная установка лидера
     )
 
 def getActiveHost(namespace):
-    data = requests.get(f"{config['temporalHttpApiUrl']}/api/v1/namespaces/{namespace}").json()
+    data = requests.get(f"{config['temporalHttpApiProxyUrl']}/api/v1/namespaces/{namespace}").json()
     return clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
 
 def getHostStatus(host, namespace):

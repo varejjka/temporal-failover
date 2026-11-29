@@ -12,8 +12,7 @@ RUN curl -sSfL "https://temporal.download/cli/archive/latest?platform=linux&arch
 
 WORKDIR /app
 COPY src/ .
-RUN pip install --upgrade pip
-RUN pip install -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 USER daemon
 
 CMD [ "python3", "./main.py" ]

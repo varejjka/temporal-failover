@@ -166,4 +166,5 @@ if __name__ == "__main__":
     clusterMeta = getClusterMeta()
     client = etcd3.client(host=config["etcdHost"], port=2379)
     initLeader()
+    print("Started")
     main()

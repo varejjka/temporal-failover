@@ -1,0 +1,7 @@
+services:
+  app:
+    image: varrejjka/temporal-failover:master
+    container_name: temporal-failover
+    network_mode: "host"
+    env_file:
+      - .env

@@ -11,35 +11,31 @@ def main():
     while True:
         failedNs = updateNsStatus()
         client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update heartbeat
-        client.put(f"/2/heartbeat", str(int(time.time()))) # fake update heartbeat for test
-        client.put(f"/3/heartbeat", str(int(time.time()))) # fake update heartbeat  for test
         if config["quorum"] > 1:
             isQuorum, leader = checkQuorum()
             if isQuorum and (config["nodeId"] == leader) and failedNs:
                 failover(failedNs)
-        else:
+        elif failedNs:
             failover(failedNs)
-            time.sleep(config["checkInterval"])
-        break
+        time.sleep(config["checkInterval"])
 
 # Check namespaces via HTTP api and updates statuses in etcd
 def updateNsStatus():
-    # failedNs = []
-    # for namespace in config["temporalNamespaces"]:
-    #     host = getActiveHost(namespace)
-    #     status = getHostStatus(host, namespace)
-    #     if status == "OK":
-    #         ts = str(int(time.time()))
-    #     if status == "ERROR":
-    #         failedNs.append({'name': namespace, 'host': host})
-    #         last_check = json.loads(client.get(f"/{config['nodeId']}/ns/{namespace}")[0].decode())
-    #         if last_check["status"] == "OK":
-    #             ts = str(int(time.time()))
-    #         if last_check["status"] == "ERROR":
-    #             ts = last_check["ts"]
-    #     client.put(f"/{config['nodeId']}/ns/{namespace}", json.dumps({'status': status, 'ts': ts}))
-    # return failedNs
-    return [{'name': 'acl-orchestrator', 'host': 'trs-etdrepo-temporal-api-preprod.stage.scdp.lmru.tech'}]
+    failedNs = []
+    for namespace in config["temporalNamespaces"]:
+        host = getActiveHost(namespace)
+        status = getHostStatus(host, namespace)
+        if status == "OK":
+            ts = str(int(time.time()))
+        if status == "ERROR":
+            failedNs.append({'name': namespace, 'host': host})
+            last_check = json.loads(client.get(f"/{config['nodeId']}/ns/{namespace}")[0].decode())
+            if last_check["status"] == "OK":
+                ts = str(int(time.time()))
+            if last_check["status"] == "ERROR":
+                ts = last_check["ts"]
+        client.put(f"/{config['nodeId']}/ns/{namespace}", json.dumps({'status': status, 'ts': ts}))
+    return failedNs
 
 def checkQuorum():
     liveNodes = [config["nodeId"]]
@@ -66,7 +62,7 @@ def checkQuorum():
 def failover(namespaces):
     for namespace in namespaces:
         failedHost = namespace["host"]
-        candidateHosts = config["temporalHosts"] # - {failedHost}
+        candidateHosts = config["temporalHosts"] - {failedHost}
         if candidateHosts:
             for host in candidateHosts:
                 if getHostStatus(host, namespace["name"]) == "OK":
@@ -85,14 +81,13 @@ def failoverNs(namespace, newHost):
         else:
             #cmd = ["temporal", "operator", "namespace", "update", "--address", f"{newHost}:7233", "--namespace", namespace, "--active-cluster",  clusterMeta['names'][newHost]]
             cmd = ["temporal", "--version"]
-            #print(cmd)
             try:
                 result = subprocess.run(
                     cmd,
-                    capture_output=True,  # Перехватываем stdout и stderr
-                    text=True,  # Возвращаем вывод как строки, а не байты
-                    check=True,  # Выбросит CalledProcessError, если код возврата != 0
-                    timeout=10,  # Таймаут на случай, если кластер зависнет
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    timeout=10,
                 )
                 print(f"Failover {namespace} to host {newHost} success:\n {result.stdout.strip()}")
                 return True
@@ -117,7 +112,7 @@ def getConfig():
     result["temporalHosts"] = {i.strip() for i in os.getenv("TEMPORAL_HOSTS", "temporal-frontend").split(",")}
     result["temporalNamespaces"] = [i.strip() for i in os.getenv("TEMPORAL_NAMESPACES", "default").split(",")]
     result["temporalHttpApiProto"] = os.getenv("TEMPORAL_HTTP_API_PROTO", "http")
-    result["temporalHttpApiUrl"] = os.getenv("TEMPORAL_HTTP_API_URL", "http://temporal-proxy:7243")
+    result["temporalHttpApiUrl"] = os.getenv("TEMPORAL_HTTP_API_URL", "http://temporal-haproxy:7243")
     result["nodeId"] = int(os.getenv("NODE_ID", "1"))
     result["nodeTimeout"] = int(os.getenv("NODE_TIMEOUT_SECONDS", "30")) # время после которого нода считается мертвой
     result["allNodesIds"] = {int(i.strip()) for i in os.getenv("ALL_NODE_IDS", "1,2,3").split(",")}
@@ -163,6 +158,3 @@ if __name__ == "__main__":
     client = etcd3.client(host=config["etcdHost"], port=2379)
     initLeader()
     main()
-    print(json.loads(client.get('/1/ns/acl-orchestrator')[0].decode()))
-    #value = client.get('/leader')[0].decode()
-    #print(value)

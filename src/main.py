@@ -4,13 +4,14 @@ import etcd3
 import requests
 import json
 import subprocess
+import sys
 from requests.exceptions import HTTPError
 from datetime import datetime, timezone
 
 def main():
     while True:
         failedNs = updateNsStatus()
-        client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update heartbeat
+        client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update node heartbeat
         if config["quorum"] > 1:
             isQuorum, leader = checkQuorum()
             if isQuorum and (config["nodeId"] == leader) and failedNs:
@@ -61,6 +62,7 @@ def checkQuorum():
 
 def failover(namespaces):
     for namespace in namespaces:
+        failedStatusCount = 0
         failedHost = namespace["host"]
         candidateHosts = config["temporalHosts"] - {failedHost}
         if candidateHosts:
@@ -68,8 +70,13 @@ def failover(namespaces):
                 if getHostStatus(host, namespace["name"]) == "OK":
                     failoverNs(namespace["name"], host)
                     break
+                else:
+                    failedStatusCount +=1
+                    print(f"Host {host} failed HTTP check for {namespace}")
+            if failedStatusCount == len(candidateHosts):
+                print(f"All candidate hosts for {namespace} failed HTTP check")
         else:
-            print("No candidate hosts for failover found, cancel failover")
+            print(f"No candidate hosts for {namespace} failover found, cancel failover")
 
 # Failover namespace to live host
 def failoverNs(namespace, newHost):
@@ -79,23 +86,24 @@ def failoverNs(namespace, newHost):
             print(f"DRY RUN failover {namespace} to host {newHost}")
             return True
         else:
-            cmd = ["temporal", "operator", "namespace", "update", "--address", f"{newHost}:7233", "--namespace", namespace, "--active-cluster",  clusterMeta['names'][newHost]]
+            cmd = ["temporal", "operator", "namespace", "update", "--address", f"{newHost}:{config['temporalGrpcPort']}", "--namespace", namespace, "--active-cluster",  clusterMeta['names'][newHost]]
             try:
                 result = subprocess.run(
                     cmd,
                     capture_output=True,
                     text=True,
                     check=True,
-                    timeout=10,
+                    timeout=8,
                 )
                 print(f"Failover {namespace} to host {newHost} success:\n {result.stdout.strip()}")
                 return True
             except subprocess.CalledProcessError as e:
                 print(f"Error (code {e.returncode}): {e.stderr.strip()}")
             except subprocess.TimeoutExpired:
-                print("Timeoit on failover execution")
+                print("Timeout on failover execution")
             except FileNotFoundError:
-                print("temporal cli not found")            
+                print("temporal cli not found, exiting")
+                sys.exit(1) 
             return False
 
 # New leader - minimal node_id from live nodes
@@ -111,21 +119,23 @@ def getConfig():
     result["temporalHosts"] = {i.strip() for i in os.getenv("TEMPORAL_HOSTS", "temporal-frontend").split(",")}
     result["temporalNamespaces"] = [i.strip() for i in os.getenv("TEMPORAL_NAMESPACES", "default").split(",")]
     result["temporalHttpApiProto"] = os.getenv("TEMPORAL_HTTP_API_PROTO", "http")
-    result["temporalHttpApiUrl"] = os.getenv("TEMPORAL_HTTP_API_URL", "http://temporal-haproxy:7243")
+    result["temporalHttpApiUrl"] = os.getenv("TEMPORAL_HTTP_API_URL", "http://temporal-haproxy:7243") # load balancer url!
+    result["temporalHttpApiPort"] = os.getenv("TEMPORAL_HTTP_API_PORT", "7243")
+    result["temporalGrpcPort"] = os.getenv("TEMPORAL_GRPC_PORT", "7233")
     result["nodeId"] = int(os.getenv("NODE_ID", "1"))
-    result["nodeTimeout"] = int(os.getenv("NODE_TIMEOUT_SECONDS", "30")) # время после которого нода считается мертвой
+    result["nodeTimeout"] = int(os.getenv("NODE_TIMEOUT_SECONDS", "30")) # time after which a node is considered dead
     result["allNodesIds"] = {int(i.strip()) for i in os.getenv("ALL_NODE_IDS", "1,2,3").split(",")}
-    result["etcdHost"] = os.getenv("ETCD_HOST", "temporal-etcd-a")
+    result["etcdHost"] = os.getenv("ETCD_HOST", "temporal-haproxy:2379")
     result["gracePeriod"] = int(os.getenv("GRACE_PERIOD_SECONDS", "60"))
     result["quorum"] = int(os.getenv("QUORUM", "2"))
     result["dryRun"] = int(os.getenv("DRY_RUN", "0"))
-    result["checkInterval"] = int(os.getenv("CHECK_INTERVAL_CECONDS", "5"))
+    result["checkInterval"] = int(os.getenv("CHECK_INTERVAL_SECONDS", "5"))
     return result
 
 def getClusterMeta():
     result = {'names': {}, 'hosts': {}}
     for h in config["temporalHosts"]:
-        data = requests.get(f"{config['temporalHttpApiProto']}://{h}:7243/api/v1/cluster-info").json()
+        data = requests.get(f"{config['temporalHttpApiProto']}://{h}:{config['temporalHttpApiPort']}/api/v1/cluster-info").json()
         result["hosts"][data["clusterName"]] = h
         result["names"][h] = data["clusterName"]
     return result
@@ -143,7 +153,7 @@ def getActiveHost(namespace):
 
 def getHostStatus(host, namespace):
     try:
-        r = requests.get(f"{config['temporalHttpApiProto']}://{host}:7243/api/v1/namespaces/{namespace}", timeout=3)
+        r = requests.get(f"{config['temporalHttpApiProto']}://{host}:{config['temporalHttpApiPort']}/api/v1/namespaces/{namespace}", timeout=3)
         if r.status_code != 200:
             raise HTTPError("Check active host failed", response=r)
     except requests.exceptions.RequestException as e:

@@ -131,7 +131,7 @@ def getConfig():
     result["quorum"] = int(os.getenv("QUORUM", "2"))
     result["dryRun"] = int(os.getenv("DRY_RUN", "0"))
     result["checkInterval"] = int(os.getenv("CHECK_INTERVAL_SECONDS", "5"))
-    result["requestTimeout"] = int(os.getenv("REQUEST_TIMEOUT_SECONDS", "5")) # таймаут для запросов к temporal и etcd
+    result["requestTimeout"] = int(os.getenv("REQUEST_TIMEOUT_SECONDS", "3")) # таймаут для запросов к temporal и etcd
     return result
 
 def getClusterMeta():

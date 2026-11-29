@@ -125,7 +125,7 @@ def getConfig():
 def getClusterMeta():
     result = {'names': {}, 'hosts': {}}
     for h in config["temporalHosts"]:
-        data = requests.get(f"{config['temporalHttpApiProto']}://{h}/api/v1/cluster-info").json()
+        data = requests.get(f"{config['temporalHttpApiProto']}://{h}:7243/api/v1/cluster-info").json()
         result["hosts"][data["clusterName"]] = h
         result["names"][h] = data["clusterName"]
     return result
@@ -143,7 +143,7 @@ def getActiveHost(namespace):
 
 def getHostStatus(host, namespace):
     try:
-        r = requests.get(f"{config['temporalHttpApiProto']}://{host}/api/v1/namespaces/{namespace}", timeout=3)
+        r = requests.get(f"{config['temporalHttpApiProto']}://{host}:7243/api/v1/namespaces/{namespace}", timeout=3)
         if r.status_code != 200:
             raise HTTPError("Check active host failed", response=r)
     except requests.exceptions.RequestException as e:

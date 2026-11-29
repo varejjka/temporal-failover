@@ -125,7 +125,8 @@ def getConfig():
     result["nodeId"] = int(os.getenv("NODE_ID", "1"))
     result["nodeTimeout"] = int(os.getenv("NODE_TIMEOUT_SECONDS", "30")) # time after which a node is considered dead
     result["allNodesIds"] = {int(i.strip()) for i in os.getenv("ALL_NODE_IDS", "1,2,3").split(",")}
-    result["etcdHost"] = os.getenv("ETCD_HOST", "temporal-haproxy:2379")
+    result["etcdHost"] = os.getenv("ETCD_HOST", "temporal-haproxy")
+    result["etcdPort"] = os.getenv("ETCD_PORT", "2379")
     result["gracePeriod"] = int(os.getenv("GRACE_PERIOD_SECONDS", "60"))
     result["quorum"] = int(os.getenv("QUORUM", "2"))
     result["dryRun"] = int(os.getenv("DRY_RUN", "0"))
@@ -164,6 +165,7 @@ def getHostStatus(host, namespace):
 if __name__ == "__main__":
     config = getConfig()
     clusterMeta = getClusterMeta()
-    client = etcd3.client(host=config["etcdHost"], port=2379)
+    client = etcd3.client(host=config["etcdHost"], port=config["etcdPort"])
     initLeader()
+    print("Started")
     main()

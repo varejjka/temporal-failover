@@ -131,12 +131,13 @@ def getConfig():
     result["quorum"] = int(os.getenv("QUORUM", "2"))
     result["dryRun"] = int(os.getenv("DRY_RUN", "0"))
     result["checkInterval"] = int(os.getenv("CHECK_INTERVAL_SECONDS", "5"))
+    result["requestTimeout"] = int(os.getenv("REQUEST_TIMEOUT_SECONDS", "5")) # таймаут для запросов к temporal и etcd
     return result
 
 def getClusterMeta():
     result = {'names': {}, 'hosts': {}}
     for h in config["temporalHosts"]:
-        data = requests.get(f"{config['temporalHttpApiProto']}://{h}:{config['temporalHttpApiPort']}/api/v1/cluster-info").json()
+        data = requests.get(f"{config['temporalHttpApiProto']}://{h}:{config['temporalHttpApiPort']}/api/v1/cluster-info", timeout=config["requestTimeout"]).json()
         result["hosts"][data["clusterName"]] = h
         result["names"][h] = data["clusterName"]
     return result
@@ -149,12 +150,12 @@ def initLeader(): # Первоначальная установка лидера
     )
 
 def getActiveHost(namespace):
-    data = requests.get(f"{config['temporalHttpApiProxyUrl']}/api/v1/namespaces/{namespace}").json()
+    data = requests.get(f"{config['temporalHttpApiProxyUrl']}/api/v1/namespaces/{namespace}", timeout=config["requestTimeout"]).json()
     return clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
 
 def getHostStatus(host, namespace):
     try:
-        r = requests.get(f"{config['temporalHttpApiProto']}://{host}:{config['temporalHttpApiPort']}/api/v1/namespaces/{namespace}", timeout=3)
+        r = requests.get(f"{config['temporalHttpApiProto']}://{host}:{config['temporalHttpApiPort']}/api/v1/namespaces/{namespace}", timeout=config["requestTimeout"])
         if r.status_code != 200:
             raise HTTPError("Check active host failed", response=r)
     except requests.exceptions.RequestException as e:
@@ -165,7 +166,7 @@ def getHostStatus(host, namespace):
 if __name__ == "__main__":
     config = getConfig()
     clusterMeta = getClusterMeta()
-    client = etcd3.client(host=config["etcdHost"], port=config["etcdPort"])
+    client = etcd3.client(host=config["etcdHost"], port=config["etcdPort"], timeout=config["requestTimeout"])
     initLeader()
     print("Started")
     main()

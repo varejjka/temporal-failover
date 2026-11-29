@@ -79,8 +79,7 @@ def failoverNs(namespace, newHost):
             print(f"DRY RUN failover {namespace} to host {newHost}")
             return True
         else:
-            #cmd = ["temporal", "operator", "namespace", "update", "--address", f"{newHost}:7233", "--namespace", namespace, "--active-cluster",  clusterMeta['names'][newHost]]
-            cmd = ["temporal", "--version"]
+            cmd = ["temporal", "operator", "namespace", "update", "--address", f"{newHost}:7233", "--namespace", namespace, "--active-cluster",  clusterMeta['names'][newHost]]
             try:
                 result = subprocess.run(
                     cmd,

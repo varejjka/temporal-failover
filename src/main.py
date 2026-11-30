@@ -5,6 +5,7 @@ import requests
 import json
 import subprocess
 import sys
+import logging
 from requests.exceptions import HTTPError
 from datetime import datetime, timezone
 
@@ -48,16 +49,16 @@ def checkQuorum():
             liveNodes.append(peer)
         else: # if last heartbeat expired
             failedNodes.append(peer)
-            print(f"Peer {peer} failed (heartbeat expired). Last heartbeat received at: {datetime.fromtimestamp(lastHeartbeat, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}")
+            log.warning(f"Peer {peer} failed (heartbeat expired). Last heartbeat received at: {datetime.fromtimestamp(lastHeartbeat, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}")
 
     if len(liveNodes) >= config["quorum"]:  # if quorum 
         leader = int(client.get('/leader')[0].decode())
         if leader in failedNodes:
-            print(f"Leader {leader} failed heartbeat")
+            log.warning(f"Leader {leader} failed heartbeat")
             leader = electNewLeader(liveNodes)
         return (True, leader)
     else:
-        print(f"No quorum. Live nodes: {liveNodes}")
+        log.error(f"No quorum. Live nodes: {liveNodes}")
         return (False, None)
 
 def failover(namespaces):
@@ -72,18 +73,18 @@ def failover(namespaces):
                     break
                 else:
                     failedStatusCount +=1
-                    print(f"Host {host} failed HTTP check for {namespace}")
+                    log.warning(f"Host {host} failed HTTP check for {namespace}")
             if failedStatusCount == len(candidateHosts):
-                print(f"All candidate hosts for {namespace} failed HTTP check")
+                log.error(f"All candidate hosts for {namespace} failed HTTP check")
         else:
-            print(f"No candidate hosts for {namespace} failover found, cancel failover")
+            log.error(f"No candidate hosts for {namespace} failover found, cancel failover")
 
 # Failover namespace to live host
 def failoverNs(namespace, newHost):
     last_ts = json.loads(client.get(f"/{config['nodeId']}/ns/{namespace}")[0].decode())["ts"]
     if (int(time.time()) - int(last_ts)) > config["gracePeriod"]:
         if (config["dryRun"] == 1):
-            print(f"DRY RUN failover {namespace} to host {newHost}")
+            log.info(f"DRY RUN failover {namespace} to host {newHost}")
             return True
         else:
             cmd = ["temporal", "operator", "namespace", "update", "--address", f"{newHost}:{config['temporalGrpcPort']}", "--namespace", namespace, "--active-cluster",  clusterMeta['names'][newHost]]
@@ -95,14 +96,14 @@ def failoverNs(namespace, newHost):
                     check=True,
                     timeout=8,
                 )
-                print(f"Failover {namespace} to host {newHost} success:\n {result.stdout.strip()}")
+                log.info(f"Failover {namespace} to host {newHost} success:\n {result.stdout.strip()}")
                 return True
             except subprocess.CalledProcessError as e:
-                print(f"Error (code {e.returncode}): {e.stderr.strip()}")
+                log.error(f"Error (code {e.returncode}): {e.stderr.strip()}")
             except subprocess.TimeoutExpired:
-                print("Timeout on failover execution")
+                log.error("Timeout on failover execution")
             except FileNotFoundError:
-                print("temporal cli not found, exiting")
+                log.error("temporal cli not found, exiting")
                 sys.exit(1) 
             return False
 
@@ -111,7 +112,7 @@ def electNewLeader(liveNodes):
     new = min(liveNodes)
     if config["nodeId"] == new: # only leader writes to etcd
         client.put('/leader', str(new))
-        print(f"New leader {new} elected from {liveNodes}")
+        log.info(f"New leader {new} elected from {liveNodes}")
     return(new)
 
 def getConfig():
@@ -159,14 +160,21 @@ def getHostStatus(host, namespace):
         if r.status_code != 200:
             raise HTTPError("Check active host failed", response=r)
     except requests.exceptions.RequestException as e:
-        print(f"Check host {host} failed for {namespace}")
+        log.info(f"Check host {host} failed for {namespace}")
         return "ERROR"
     return "OK"
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        stream=sys.stdout,
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S"
+    )
+    log = logging.getLogger(__name__)
     config = getConfig()
     clusterMeta = getClusterMeta()
     client = etcd3.client(host=config["etcdHost"], port=config["etcdPort"], timeout=config["requestTimeout"])
     initLeader()
-    print("Started")
+    log.info("Started")
     main()

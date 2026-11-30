@@ -18,8 +18,8 @@ def main():
             isQuorum, leader = checkQuorum()
             if isQuorum and (config["nodeId"] == leader) and failedNs:
                 failover(failedNs)
-        elif failedNs:
-            leader = 1
+        else:
+            leader = 1    
             failover(failedNs)
         lastHeartbeatLogTime = logHeartBeat(lastHeartbeatLogTime, leader)
         time.sleep(config["checkInterval"])

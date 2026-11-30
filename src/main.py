@@ -25,7 +25,7 @@ def main():
         
 def logHeartBeat(logTime):
     now = time.monotonic()
-    if now - logTime >= 60:
+    if now - logTime >= config["logHeartbeatInterval"]:
         log.info("I'm alive")
         return now
     return logTime
@@ -142,6 +142,7 @@ def getConfig():
     result["dryRun"] = int(os.getenv("DRY_RUN", "0"))
     result["checkInterval"] = int(os.getenv("CHECK_INTERVAL_SECONDS", "5"))
     result["requestTimeout"] = int(os.getenv("REQUEST_TIMEOUT_SECONDS", "3")) # таймаут для запросов к temporal и etcd
+    result["logHeartbeatInterval"] = int(os.getenv("LOG_HEARTBEAT_INTERVAL_SECONDS", "300"))
     return result
 
 def getClusterMeta():

@@ -95,7 +95,7 @@ def checkQuorum():
 
 def failover(namespaces):
     for namespace in namespaces:
-        lastFailoverFail = int(client.get(f"/{config['nodeId']}/failover/fails/{namespace['name']}")[0] or 0)
+        lastFailoverFail = int(client.get(f"/failover/fails/{namespace['name']}")[0] or 0)
         if lastFailoverFail > 0: # Retry failed failovers after interval
             if (int(time.time()) - lastFailoverFail) < config["failedFailoverRetryInterval"]:
                 log.info(f"Will skip failover {namespace['name']} due to retry interval")
@@ -121,7 +121,7 @@ def failoverNs(namespace, newHost):
     last_ts = json.loads(client.get(f"/{config['nodeId']}/ns/{namespace}")[0].decode())["ts"]
     if (int(time.time()) - int(last_ts)) > config["gracePeriod"]:
         if (config["dryRun"] == 1):
-            client.put(f"/{config['nodeId']}/failover/fails/{namespace}", str(int(time.time()))) # FOR TEST!        
+            client.put(f"/failover/fails/{namespace}", str(int(time.time()))) # FOR TEST!        
             log.info(f"DRY RUN failover {namespace} to host {newHost}")
             return True
         else:
@@ -135,7 +135,7 @@ def failoverNs(namespace, newHost):
                     timeout=8,
                 )
                 log.info(f"Failover {namespace} to host {newHost} success:\n {result.stdout.strip()}")
-                client.put(f"/{config['nodeId']}/failover/fails/{namespace}", "0")
+                client.put(f"/failover/fails/{namespace}", "0")
                 return True
             except subprocess.CalledProcessError as e:
                 log.error(f"Error (code {e.returncode}): {e.stderr.strip()}")
@@ -144,7 +144,7 @@ def failoverNs(namespace, newHost):
             except FileNotFoundError:
                 log.error("temporal cli not found, exiting")
                 sys.exit(1)
-            client.put(f"/{config['nodeId']}/failover/fails/{namespace}", str(int(time.time())))
+            client.put(f"/failover/fails/{namespace}", str(int(time.time())))
             return False
 
 # New leader - minimal node_id from live nodes

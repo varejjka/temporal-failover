@@ -159,7 +159,7 @@ def getHostStatus(host, namespace):
         if r.status_code != 200:
             raise HTTPError("Check active host failed", response=r)
     except requests.exceptions.RequestException as e:
-        print(f"Check active host {host} failed for {namespace} namespace")
+        print(f"Check host {host} failed for {namespace}")
         return "ERROR"
     return "OK"
 

@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 
 def getConfig():
     return {
-        "temporalHosts": {i.strip() for i in os.getenv("TEMPORAL_HOSTS", "temporal-frontend").split(",")},
         "temporalNamespaces": [i.strip() for i in os.getenv("TEMPORAL_NAMESPACES", "default").split(",")],
         "temporalClusterMeta": json.loads(os.getenv("TEMPORAL_CLUSTER_META", "{}")),
         "temporalHttpApiProto": os.getenv("TEMPORAL_HTTP_API_PROTO", "http"),
@@ -103,7 +102,7 @@ def failover(namespaces):
                 continue
         failedStatusCount = 0
         failedHost = namespace["host"]
-        candidateHosts = config["temporalHosts"] - {failedHost}
+        candidateHosts = set(clusterMeta["names"]) - {failedHost}
         if candidateHosts:
             for host in candidateHosts:
                 if getHostStatus(host, namespace["name"]) == "OK":

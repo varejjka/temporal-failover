@@ -9,6 +9,29 @@ import logging
 from requests.exceptions import HTTPError
 from datetime import datetime, timezone
 
+def getConfig():
+    return {
+        "temporalHosts": {i.strip() for i in os.getenv("TEMPORAL_HOSTS", "temporal-frontend").split(",")},
+        "temporalNamespaces": [i.strip() for i in os.getenv("TEMPORAL_NAMESPACES", "default").split(",")],
+        "temporalClusterMeta": json.loads(os.getenv("TEMPORAL_CLUSTER_META", "{}")),
+        "temporalHttpApiProto": os.getenv("TEMPORAL_HTTP_API_PROTO", "http"),
+        "temporalHttpApiProxyUrl": os.getenv("TEMPORAL_HTTP_API_PROXY_URL", "http://temporal-haproxy:7243"), # load balancer url!
+        "temporalHttpApiPort": os.getenv("TEMPORAL_HTTP_API_PORT", "7243"),
+        "temporalGrpcPort": os.getenv("TEMPORAL_GRPC_PORT", "7233"),
+        "nodeId": int(os.getenv("NODE_ID", "1")),
+        "nodeTimeout": int(os.getenv("NODE_TIMEOUT_SECONDS", "20")), # time after which a node is considered dead
+        "allNodesIds": {int(i.strip()) for i in os.getenv("ALL_NODE_IDS", "1,2,3").split(",")},
+        "etcdHost": os.getenv("ETCD_HOST", "temporal-haproxy"),
+        "etcdPort": os.getenv("ETCD_PORT", "2379"),
+        "gracePeriod": int(os.getenv("GRACE_PERIOD_SECONDS", "60")),
+        "quorum": int(os.getenv("QUORUM", "2")),
+        "dryRun": int(os.getenv("DRY_RUN", "0")),
+        "checkInterval": int(os.getenv("CHECK_INTERVAL_SECONDS", "5")),
+        "requestTimeout": int(os.getenv("REQUEST_TIMEOUT_SECONDS", "3")), # таймаут для запросов к temporal и etcd
+        "logHeartbeatInterval": int(os.getenv("LOG_HEARTBEAT_INTERVAL_SECONDS", "300")),
+        "failedFailoverRetryInterval": int(os.getenv("FAILED_FAILOVER_RETRY_INTERVAL_SECONDS", "300"))
+    }
+
 def main():
     lastHeartbeatLogTime = time.monotonic()
     while True:
@@ -132,29 +155,6 @@ def electNewLeader(liveNodes):
         client.put('/leader', str(new))
         log.info(f"New leader {new} elected from {liveNodes}")
     return(new)
-
-def getConfig():
-    result = {}
-    result["temporalHosts"] = {i.strip() for i in os.getenv("TEMPORAL_HOSTS", "temporal-frontend").split(",")}
-    result["temporalNamespaces"] = [i.strip() for i in os.getenv("TEMPORAL_NAMESPACES", "default").split(",")]
-    result["temporalClusterMeta"] = json.loads(os.getenv("TEMPORAL_CLUSTER_META", "{}"))
-    result["temporalHttpApiProto"] = os.getenv("TEMPORAL_HTTP_API_PROTO", "http")
-    result["temporalHttpApiProxyUrl"] = os.getenv("TEMPORAL_HTTP_API_PROXY_URL", "http://temporal-haproxy:7243") # load balancer url!
-    result["temporalHttpApiPort"] = os.getenv("TEMPORAL_HTTP_API_PORT", "7243")
-    result["temporalGrpcPort"] = os.getenv("TEMPORAL_GRPC_PORT", "7233")
-    result["nodeId"] = int(os.getenv("NODE_ID", "1"))
-    result["nodeTimeout"] = int(os.getenv("NODE_TIMEOUT_SECONDS", "20")) # time after which a node is considered dead
-    result["allNodesIds"] = {int(i.strip()) for i in os.getenv("ALL_NODE_IDS", "1,2,3").split(",")}
-    result["etcdHost"] = os.getenv("ETCD_HOST", "temporal-haproxy")
-    result["etcdPort"] = os.getenv("ETCD_PORT", "2379")
-    result["gracePeriod"] = int(os.getenv("GRACE_PERIOD_SECONDS", "60"))
-    result["quorum"] = int(os.getenv("QUORUM", "2"))
-    result["dryRun"] = int(os.getenv("DRY_RUN", "0"))
-    result["checkInterval"] = int(os.getenv("CHECK_INTERVAL_SECONDS", "5"))
-    result["requestTimeout"] = int(os.getenv("REQUEST_TIMEOUT_SECONDS", "3")) # таймаут для запросов к temporal и etcd
-    result["logHeartbeatInterval"] = int(os.getenv("LOG_HEARTBEAT_INTERVAL_SECONDS", "300"))
-    result["failedFailoverRetryInterval"] = int(os.getenv("FAILED_FAILOVER_RETRY_INTERVAL_SECONDS", "300"))
-    return result
 
 def getClusterMeta():
     result = {'names': {}, 'hosts': {}}

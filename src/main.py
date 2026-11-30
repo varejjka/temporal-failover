@@ -75,7 +75,9 @@ def failover(namespaces):
     for namespace in namespaces:
         lastFailoverFail = int(client.get(f"/{config['nodeId']}/failover/fails/{namespace}")[0] or 0)
         if lastFailoverFail > 0:
+            log.info(f"Last {namespace} failover failed, will check retry interval")
             if (int(time.time()) - lastFailoverFail) < config["failedFailoverRetryInterval"]:
+                log.info(f"Will skip failover {namespace} due to retry interval")
                 continue
         failedStatusCount = 0
         failedHost = namespace["host"]

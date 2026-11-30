@@ -20,13 +20,15 @@ def main():
             if isQuorum and (config["nodeId"] == leader) and failedNs:
                 failover(failedNs)
         elif failedNs:
+            leader = 1
             failover(failedNs)
+        lastHeartbeatLogTime = logHeartBeat(lastHeartbeatLogTime, leader)
         time.sleep(config["checkInterval"])
         
-def logHeartBeat(logTime):
+def logHeartBeat(logTime, leader):
     now = time.monotonic()
     if now - logTime >= config["logHeartbeatInterval"]:
-        log.info("I'm alive")
+        log.info(f"I'm alive. My ID: {config['nodeId']}. Leader ID: {leader}")
         return now
     return logTime
 

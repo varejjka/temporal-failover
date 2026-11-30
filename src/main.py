@@ -49,16 +49,16 @@ def checkQuorum():
             liveNodes.append(peer)
         else: # if last heartbeat expired
             failedNodes.append(peer)
-            log.info(f"Peer {peer} failed (heartbeat expired). Last heartbeat received at: {datetime.fromtimestamp(lastHeartbeat, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}")
+            log.warning(f"Peer {peer} failed (heartbeat expired). Last heartbeat received at: {datetime.fromtimestamp(lastHeartbeat, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}")
 
     if len(liveNodes) >= config["quorum"]:  # if quorum 
         leader = int(client.get('/leader')[0].decode())
         if leader in failedNodes:
-            log.info(f"Leader {leader} failed heartbeat")
+            log.warning(f"Leader {leader} failed heartbeat")
             leader = electNewLeader(liveNodes)
         return (True, leader)
     else:
-        log.info(f"No quorum. Live nodes: {liveNodes}")
+        log.error(f"No quorum. Live nodes: {liveNodes}")
         return (False, None)
 
 def failover(namespaces):
@@ -73,11 +73,11 @@ def failover(namespaces):
                     break
                 else:
                     failedStatusCount +=1
-                    log.info(f"Host {host} failed HTTP check for {namespace}")
+                    log.warning(f"Host {host} failed HTTP check for {namespace}")
             if failedStatusCount == len(candidateHosts):
-                log.info(f"All candidate hosts for {namespace} failed HTTP check")
+                log.error(f"All candidate hosts for {namespace} failed HTTP check")
         else:
-            log.info(f"No candidate hosts for {namespace} failover found, cancel failover")
+            log.error(f"No candidate hosts for {namespace} failover found, cancel failover")
 
 # Failover namespace to live host
 def failoverNs(namespace, newHost):
@@ -99,11 +99,11 @@ def failoverNs(namespace, newHost):
                 log.info(f"Failover {namespace} to host {newHost} success:\n {result.stdout.strip()}")
                 return True
             except subprocess.CalledProcessError as e:
-                log.info(f"Error (code {e.returncode}): {e.stderr.strip()}")
+                log.error(f"Error (code {e.returncode}): {e.stderr.strip()}")
             except subprocess.TimeoutExpired:
-                log.info("Timeout on failover execution")
+                log.error("Timeout on failover execution")
             except FileNotFoundError:
-                log.info("temporal cli not found, exiting")
+                log.error("temporal cli not found, exiting")
                 sys.exit(1) 
             return False
 
@@ -168,7 +168,8 @@ if __name__ == "__main__":
     logging.basicConfig(
         stream=sys.stdout,
         level=logging.INFO,
-        format="%(asctime)s %(levelname)s: %(message)s",
+        format="%(asctime)s %(levelname)s %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S"
     )
     log = logging.getLogger(__name__)
     config = getConfig()

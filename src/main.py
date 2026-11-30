@@ -18,8 +18,8 @@ def main():
             isQuorum, leader = checkQuorum()
             if isQuorum and (config["nodeId"] == leader) and failedNs:
                 failover(failedNs)
-        elif failedNs:
-            leader = 1
+        else:
+            leader = 1    
             failover(failedNs)
         lastHeartbeatLogTime = logHeartBeat(lastHeartbeatLogTime, leader)
         time.sleep(config["checkInterval"])
@@ -73,6 +73,11 @@ def checkQuorum():
 
 def failover(namespaces):
     for namespace in namespaces:
+        lastFailoverFail = int(client.get(f"/{config['nodeId']}/failover/fails/{namespace['name']}")[0] or 0)
+        if lastFailoverFail > 0: # Retry failed failovers after interval
+            if (int(time.time()) - lastFailoverFail) < config["failedFailoverRetryInterval"]:
+                log.info(f"Will skip failover {namespace['name']} due to retry interval")
+                continue
         failedStatusCount = 0
         failedHost = namespace["host"]
         candidateHosts = config["temporalHosts"] - {failedHost}
@@ -94,6 +99,7 @@ def failoverNs(namespace, newHost):
     last_ts = json.loads(client.get(f"/{config['nodeId']}/ns/{namespace}")[0].decode())["ts"]
     if (int(time.time()) - int(last_ts)) > config["gracePeriod"]:
         if (config["dryRun"] == 1):
+            client.put(f"/{config['nodeId']}/failover/fails/{namespace}", str(int(time.time()))) # FOR TEST!        
             log.info(f"DRY RUN failover {namespace} to host {newHost}")
             return True
         else:
@@ -107,6 +113,7 @@ def failoverNs(namespace, newHost):
                     timeout=8,
                 )
                 log.info(f"Failover {namespace} to host {newHost} success:\n {result.stdout.strip()}")
+                client.put(f"/{config['nodeId']}/failover/fails/{namespace}", "0")
                 return True
             except subprocess.CalledProcessError as e:
                 log.error(f"Error (code {e.returncode}): {e.stderr.strip()}")
@@ -114,7 +121,8 @@ def failoverNs(namespace, newHost):
                 log.error("Timeout on failover execution")
             except FileNotFoundError:
                 log.error("temporal cli not found, exiting")
-                sys.exit(1) 
+                sys.exit(1)
+            client.put(f"/{config['nodeId']}/failover/fails/{namespace}", str(int(time.time())))
             return False
 
 # New leader - minimal node_id from live nodes
@@ -145,6 +153,7 @@ def getConfig():
     result["checkInterval"] = int(os.getenv("CHECK_INTERVAL_SECONDS", "5"))
     result["requestTimeout"] = int(os.getenv("REQUEST_TIMEOUT_SECONDS", "3")) # таймаут для запросов к temporal и etcd
     result["logHeartbeatInterval"] = int(os.getenv("LOG_HEARTBEAT_INTERVAL_SECONDS", "300"))
+    result["failedFailoverRetryInterval"] = int(os.getenv("FAILED_FAILOVER_RETRY_INTERVAL_SECONDS", "300"))
     return result
 
 def getClusterMeta():

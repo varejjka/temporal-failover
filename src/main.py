@@ -128,6 +128,7 @@ def getConfig():
     result = {}
     result["temporalHosts"] = {i.strip() for i in os.getenv("TEMPORAL_HOSTS", "temporal-frontend").split(",")}
     result["temporalNamespaces"] = [i.strip() for i in os.getenv("TEMPORAL_NAMESPACES", "default").split(",")]
+    result["temporalClusterMeta"] = json.loads(os.getenv("TEMPORAL_CLUSTER_META", "{}"))
     result["temporalHttpApiProto"] = os.getenv("TEMPORAL_HTTP_API_PROTO", "http")
     result["temporalHttpApiProxyUrl"] = os.getenv("TEMPORAL_HTTP_API_PROXY_URL", "http://temporal-haproxy:7243") # load balancer url!
     result["temporalHttpApiPort"] = os.getenv("TEMPORAL_HTTP_API_PORT", "7243")
@@ -147,10 +148,9 @@ def getConfig():
 
 def getClusterMeta():
     result = {'names': {}, 'hosts': {}}
-    for h in config["temporalHosts"]:
-        data = requests.get(f"{config['temporalHttpApiProto']}://{h}:{config['temporalHttpApiPort']}/api/v1/cluster-info", timeout=config["requestTimeout"]).json()
-        result["hosts"][data["clusterName"]] = h
-        result["names"][h] = data["clusterName"]
+    for id, host in config["temporalClusterMeta"].items():
+        result["hosts"][id] = host
+        result["names"][host] = id
     return result
 
 def initLeader(): # Первоначальная установка лидера (кто первый успел)
@@ -161,7 +161,12 @@ def initLeader(): # Первоначальная установка лидера
     )
 
 def getActiveHost(namespace):
-    data = requests.get(f"{config['temporalHttpApiProxyUrl']}/api/v1/namespaces/{namespace}", timeout=config["requestTimeout"]).json()
+    for _ in range(2):
+        try:
+            data = requests.get(f"{config['temporalHttpApiProxyUrl']}/api/v1/namespaces/{namespace}", timeout=config["requestTimeout"]).json()
+            break
+        except requests.RequestException:
+            continue
     return clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
 
 def getHostStatus(host, namespace):
@@ -184,7 +189,8 @@ if __name__ == "__main__":
     log = logging.getLogger(__name__)
     config = getConfig()
     clusterMeta = getClusterMeta()
-    client = etcd3.client(host=config["etcdHost"], port=config["etcdPort"], timeout=config["requestTimeout"])
-    initLeader()
-    log.info("Started")
-    main()
+    print(clusterMeta)
+    # client = etcd3.client(host=config["etcdHost"], port=config["etcdPort"], timeout=config["requestTimeout"])
+    # initLeader()
+    # log.info("Started")
+    # main()

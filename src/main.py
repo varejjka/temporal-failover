@@ -10,7 +10,9 @@ from requests.exceptions import HTTPError
 from datetime import datetime, timezone
 
 def main():
+    lastHeartbeatLogTime = time.monotonic()
     while True:
+        lastHeartbeatLogTime = logHeartBeat(lastHeartbeatLogTime)
         failedNs = updateNsStatus()
         client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update node heartbeat
         if config["quorum"] > 1:
@@ -20,6 +22,13 @@ def main():
         elif failedNs:
             failover(failedNs)
         time.sleep(config["checkInterval"])
+        
+def logHeartBeat(logTime):
+    now = time.monotonic()
+    if now - logTime >= config["logHeartbeatInterval"]:
+        log.info("I'm alive")
+        return now
+    return logTime
 
 # Check namespaces via HTTP api and updates statuses in etcd
 def updateNsStatus():
@@ -133,6 +142,7 @@ def getConfig():
     result["dryRun"] = int(os.getenv("DRY_RUN", "0"))
     result["checkInterval"] = int(os.getenv("CHECK_INTERVAL_SECONDS", "5"))
     result["requestTimeout"] = int(os.getenv("REQUEST_TIMEOUT_SECONDS", "3")) # таймаут для запросов к temporal и etcd
+    result["logHeartbeatInterval"] = int(os.getenv("LOG_HEARTBEAT_INTERVAL_SECONDS", "300"))
     return result
 
 def getClusterMeta():

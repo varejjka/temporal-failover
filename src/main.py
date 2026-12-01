@@ -22,13 +22,13 @@ def getConfig():
         "allNodesIds": {int(i.strip()) for i in os.getenv("ALL_NODE_IDS", "1,2,3").split(",")},
         "etcdHost": os.getenv("ETCD_HOST", "temporal-haproxy"),
         "etcdPort": os.getenv("ETCD_PORT", "2379"),
-        "gracePeriod": int(os.getenv("GRACE_PERIOD_SECONDS", "60")),
+        "gracePeriod": int(os.getenv("FAILOVER_GRACE_PERIOD_SECONDS", "60")),
         "quorum": int(os.getenv("QUORUM", "2")),
         "dryRun": int(os.getenv("DRY_RUN", "0")),
         "checkInterval": int(os.getenv("CHECK_INTERVAL_SECONDS", "5")),
         "requestTimeout": int(os.getenv("REQUEST_TIMEOUT_SECONDS", "3")), # таймаут для запросов к temporal и etcd
         "logHeartbeatInterval": int(os.getenv("LOG_HEARTBEAT_INTERVAL_SECONDS", "300")),
-        "failedFailoverRetryInterval": int(os.getenv("FAILED_FAILOVER_RETRY_INTERVAL_SECONDS", "300"))
+        "failedFailoverRetryInterval": int(os.getenv("FAILOVER_RETRY_INTERVAL_SECONDS", "300"))
     }
 
 def main():
@@ -58,6 +58,9 @@ def updateNsStatus():
     failedNs = []
     for namespace in config["temporalNamespaces"]:
         host = getActiveHost(namespace)
+        if host in ("ERROR", "NOT_FOUND"):
+            log.warning(f"Skip namespace {namespace}")
+            continue
         status = getHostStatus(host, namespace)
         if status == "OK":
             ts = str(int(time.time()))
@@ -170,13 +173,20 @@ def initLeader(): # Первоначальная установка лидера
     )
 
 def getActiveHost(namespace):
-    for _ in range(2):
+    for _ in range(2): # 1 retry
         try:
-            data = requests.get(f"{config['temporalHttpApiProxyUrl']}/api/v1/namespaces/{namespace}", timeout=config["requestTimeout"]).json()
-            break
-        except requests.RequestException:
+            r = requests.get(f"{config['temporalHttpApiProxyUrl']}/api/v1/namespaces/{namespace}", timeout=config["requestTimeout"])
+            if r.status_code == 404:
+                log.warning(f"Namespace {namespace} not found")
+                return "NOT_FOUND"
+            else:
+                r.raise_for_status()
+                data = r.json()
+                return clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
+        except requests.RequestException as e:
             continue
-    return clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
+    log.error(f"Cannot get namespace {namespace} meta")
+    return "ERROR"
 
 def getHostStatus(host, namespace):
     try:

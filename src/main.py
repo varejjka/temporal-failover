@@ -38,7 +38,7 @@ def main():
         client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update node heartbeat
         if config["quorum"] > 1:
             isQuorum, leader = checkQuorum()
-            if isQuorum and (config["nodeId"] == leader):
+            if isQuorum and config["nodeId"] == leader:
                 failover(failedNs)
         else:
             leader = 1    

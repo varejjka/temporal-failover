@@ -111,7 +111,7 @@ def askOtherPeers(namespaces):
 def failover(namespaces):
     for namespace in namespaces:
         lastFailoverFail = int(client.get(f"/failover/fails/{namespace['name']}")[0] or 0)
-        runningFailoverTargetHost = int(client.get(f"/failover/running/{namespace['name']}")[0] or 0)
+        runningFailoverTargetHost = (client.get(f"/failover/running/{namespace['name']}")[0] or b"0").decode()
         if runningFailoverTargetHost != 0: # skip already running failover
             log.info(f"Failover of {namespace} to host {runningFailoverTargetHost} still running. Skip retry")
             continue
@@ -190,7 +190,7 @@ def initLeader(): # Первоначальная установка лидера
     )
 
 def getActiveHost(namespace):
-    runningFailoverTargetHost = int(client.get(f"/failover/running/{namespace}")[0] or 0) # if failover running for namespace
+    runningFailoverTargetHost = (client.get(f"/failover/running/{namespace}")[0] or b"0").decode() # if failover running for namespace
     for _ in range(2): # 1 retry
         try:
             r = requests.get(f"{config['temporalHttpApiProxyUrl']}/api/v1/namespaces/{namespace}", timeout=config["requestTimeout"])

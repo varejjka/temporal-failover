@@ -87,7 +87,11 @@ def checkQuorum():
     failedNodes = []
     peers = config["allNodesIds"] - {config["nodeId"]}
     for peer in peers: # get last heartbeat ts from all nodes without self
-        lastHeartbeat = int(client.get(f"/{peer}/heartbeat")[0].decode())
+        lastHeartbeat = int(client.get(f"/{peer}/heartbeat")[0] or 0)
+        if lastHeartbeat == 0:
+            log.warning(f"Peer {peer} heartbeat is not initialized")
+            failedNodes.append(peer)
+            continue
         if (int(time.time()) - lastHeartbeat) < config["nodeTimeout"]:
             liveNodes.append(peer)
         else: # if last heartbeat expired

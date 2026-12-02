@@ -190,7 +190,6 @@ def initLeader(): # Первоначальная установка лидера
     )
 
 def getActiveHost(namespace):
-    runningFailoverTargetHost = (client.get(f"/failover/running/{namespace}")[0] or b"0").decode() # if failover running for namespace
     for _ in range(2): # 1 retry
         try:
             r = requests.get(f"{config['temporalHttpApiProxyUrl']}/api/v1/namespaces/{namespace}", timeout=config["requestTimeout"])
@@ -202,9 +201,11 @@ def getActiveHost(namespace):
                 data = r.json()
                 activeHost = clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
                 leader = int(client.get('/leader')[0].decode())
-                if activeHost == runningFailoverTargetHost and leader == config["nodeId"]: # if failover completed
-                    client.put(f"/failover/running/{namespace}", "0")
-                    log.info(f"Failover of {namespace} to host {runningFailoverTargetHost} completed")
+                if leader == config["nodeId"]:
+                    runningFailoverTargetHost = (client.get(f"/failover/running/{namespace}")[0] or b"0").decode() # if failover running for namespace
+                    if activeHost == runningFailoverTargetHost: # if failover completed
+                        client.put(f"/failover/running/{namespace}", "0")
+                        log.info(f"Failover of {namespace} to host {runningFailoverTargetHost} completed")
                 return clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
         except requests.RequestException as e:
             log.warning(f"Cannot get namespace {namespace} data from http api. Error: {e}")

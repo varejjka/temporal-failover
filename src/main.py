@@ -157,11 +157,11 @@ def failoverNs(namespace, newHost):
 
 # New leader - minimal node_id from live nodes
 def electNewLeader(liveNodes):
-    new = min(liveNodes)
-    if config["nodeId"] == new: # only leader writes to etcd
-        client.put('/leader', str(new))
-        log.info(f"New leader {new} elected from {liveNodes}")
-    return(new)
+    leader = min(liveNodes)
+    if config["nodeId"] == leader: # only leader writes to etcd
+        client.put('/leader', str(leader))
+        log.info(f"New leader {leader} elected from {liveNodes}")
+    return leader
 
 def getClusterMeta():
     result = {'names': {}, 'hosts': {}}

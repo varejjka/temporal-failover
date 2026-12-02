@@ -39,8 +39,8 @@ def main():
         if config["quorum"] > 1:
             isQuorum, leader = checkQuorum()
             if isQuorum and config["nodeId"] == leader:
-                nsforFailover = askOtherPeers(failedNs)
-                failover(nsforFailover)
+                failedNsApproved = askOtherPeers(failedNs)
+                failover(failedNsApproved)
         else:
             leader = 1    
             failover(failedNs)

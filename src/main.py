@@ -112,7 +112,7 @@ def failover(namespaces):
     for namespace in namespaces:
         lastFailoverFail = int(client.get(f"/failover/fails/{namespace['name']}")[0] or 0)
         runningFailoverTargetHost = (client.get(f"/failover/running/{namespace['name']}")[0] or b"0").decode()
-        if runningFailoverTargetHost != 0: # skip already running failover
+        if runningFailoverTargetHost != "0": # skip already running failover
             log.info(f"Failover of {namespace} to host {runningFailoverTargetHost} still running. Skip retry")
             continue
         if lastFailoverFail > 0: # Retry failed failovers after interval

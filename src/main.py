@@ -197,7 +197,6 @@ def getActiveHost(namespace):
         except requests.RequestException as e:
             log.warning(f"Cannot get namespace {namespace} meta. Error: {e}")
             continue
-    log.error(f"Cannot get namespace {namespace} meta")
     return "ERROR"
 
 def getHostStatus(host, namespace):

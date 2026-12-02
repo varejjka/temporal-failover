@@ -99,6 +99,10 @@ def checkQuorum():
 def failover(namespaces):
     for namespace in namespaces:
         lastFailoverFail = int(client.get(f"/failover/fails/{namespace['name']}")[0] or 0)
+        runningFailoverTargetHost = int(client.get(f"/failover/running/{namespace['name']}")[0] or 0)
+        if runningFailoverTargetHost != 0: # skip already running failover
+            log.info(f"Failover of {namespace} to host {runningFailoverTargetHost} still running. Skip retry")
+            continue
         if lastFailoverFail > 0: # Retry failed failovers after interval
             if (int(time.time()) - lastFailoverFail) < config["failedFailoverRetryInterval"]:
                 log.info(f"Will skip failover {namespace['name']} due to retry interval")
@@ -139,6 +143,7 @@ def failoverNs(namespace, newHost):
                 )
                 log.info(f"Failover {namespace} to host {newHost} success:\n {result.stdout.strip()}")
                 client.put(f"/failover/fails/{namespace}", "0")
+                client.put(f"/failover/running/{namespace}", newHost)
                 return True
             except subprocess.CalledProcessError as e:
                 log.error(f"Error (code {e.returncode}): {e.stderr.strip()}")
@@ -173,6 +178,7 @@ def initLeader(): # Первоначальная установка лидера
     )
 
 def getActiveHost(namespace):
+    runningFailoverTargetHost = int(client.get(f"/failover/running/{namespace}")[0] or 0) # if failover running for namespace
     for _ in range(2): # 1 retry
         try:
             r = requests.get(f"{config['temporalHttpApiProxyUrl']}/api/v1/namespaces/{namespace}", timeout=config["requestTimeout"])
@@ -182,6 +188,10 @@ def getActiveHost(namespace):
             else:
                 r.raise_for_status()
                 data = r.json()
+                activeHost = clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
+                if activeHost == runningFailoverTargetHost: # if failover completed
+                    client.put(f"/failover/running/{namespace}", "0")
+                    log.info(f"Failover of {namespace} to host {runningFailoverTargetHost} completed")
                 return clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
         except requests.RequestException as e:
             continue

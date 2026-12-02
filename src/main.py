@@ -39,6 +39,8 @@ def main():
         if config["quorum"] > 1:
             isQuorum, leader = checkQuorum()
             if isQuorum and config["nodeId"] == leader:
+                # TODO check failedNs on other peers
+                askOtherPeers(failedNs)
                 failover(failedNs)
         else:
             leader = 1    
@@ -95,6 +97,9 @@ def checkQuorum():
     else:
         log.error(f"No quorum. Live nodes: {liveNodes}")
         return (False, None)
+
+def askOtherPeers(namespaces):
+    pass
 
 def failover(namespaces):
     for namespace in namespaces:

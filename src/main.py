@@ -195,6 +195,7 @@ def getActiveHost(namespace):
                     log.info(f"Failover of {namespace} to host {runningFailoverTargetHost} completed")
                 return clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
         except requests.RequestException as e:
+            log.warning(f"Cannot get namespace {namespace} meta. Error: {e}")
             continue
     log.error(f"Cannot get namespace {namespace} meta")
     return "ERROR"

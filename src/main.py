@@ -38,8 +38,9 @@ def main():
         client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update node heartbeat
         if config["quorum"] > 1:
             isQuorum, leader = checkQuorum()
-            if isQuorum and (config["nodeId"] == leader) and failedNs:
-                failover(failedNs)
+            if isQuorum and config["nodeId"] == leader:
+                failedNsApproved = askOtherPeers(failedNs)
+                failover(failedNsApproved)
         else:
             leader = 1    
             failover(failedNs)
@@ -96,9 +97,17 @@ def checkQuorum():
         log.error(f"No quorum. Live nodes: {liveNodes}")
         return (False, None)
 
+def askOtherPeers(namespaces):
+    # TODO check opinion of other peers and if quorum return approved list
+    return namespaces
+
 def failover(namespaces):
     for namespace in namespaces:
         lastFailoverFail = int(client.get(f"/failover/fails/{namespace['name']}")[0] or 0)
+        runningFailoverTargetHost = int(client.get(f"/failover/running/{namespace['name']}")[0] or 0)
+        if runningFailoverTargetHost != 0: # skip already running failover
+            log.info(f"Failover of {namespace} to host {runningFailoverTargetHost} still running. Skip retry")
+            continue
         if lastFailoverFail > 0: # Retry failed failovers after interval
             if (int(time.time()) - lastFailoverFail) < config["failedFailoverRetryInterval"]:
                 log.info(f"Will skip failover {namespace['name']} due to retry interval")
@@ -139,6 +148,7 @@ def failoverNs(namespace, newHost):
                 )
                 log.info(f"Failover {namespace} to host {newHost} success:\n {result.stdout.strip()}")
                 client.put(f"/failover/fails/{namespace}", "0")
+                client.put(f"/failover/running/{namespace}", newHost)
                 return True
             except subprocess.CalledProcessError as e:
                 log.error(f"Error (code {e.returncode}): {e.stderr.strip()}")
@@ -152,11 +162,11 @@ def failoverNs(namespace, newHost):
 
 # New leader - minimal node_id from live nodes
 def electNewLeader(liveNodes):
-    new = min(liveNodes)
-    if config["nodeId"] == new: # only leader writes to etcd
-        client.put('/leader', str(new))
-        log.info(f"New leader {new} elected from {liveNodes}")
-    return(new)
+    leader = min(liveNodes)
+    if config["nodeId"] == leader: # only leader writes to etcd
+        client.put('/leader', str(leader))
+        log.info(f"New leader {leader} elected from {liveNodes}")
+    return leader
 
 def getClusterMeta():
     result = {'names': {}, 'hosts': {}}
@@ -173,6 +183,7 @@ def initLeader(): # Первоначальная установка лидера
     )
 
 def getActiveHost(namespace):
+    runningFailoverTargetHost = int(client.get(f"/failover/running/{namespace}")[0] or 0) # if failover running for namespace
     for _ in range(2): # 1 retry
         try:
             r = requests.get(f"{config['temporalHttpApiProxyUrl']}/api/v1/namespaces/{namespace}", timeout=config["requestTimeout"])
@@ -182,10 +193,15 @@ def getActiveHost(namespace):
             else:
                 r.raise_for_status()
                 data = r.json()
+                activeHost = clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
+                leader = int(client.get('/leader')[0].decode())
+                if activeHost == runningFailoverTargetHost and leader == config["nodeId"]: # if failover completed
+                    client.put(f"/failover/running/{namespace}", "0")
+                    log.info(f"Failover of {namespace} to host {runningFailoverTargetHost} completed")
                 return clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
         except requests.RequestException as e:
+            log.warning(f"Cannot get namespace {namespace} data from http api. Error: {e}")
             continue
-    log.error(f"Cannot get namespace {namespace} meta")
     return "ERROR"
 
 def getHostStatus(host, namespace):

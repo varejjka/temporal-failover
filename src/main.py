@@ -189,7 +189,8 @@ def getActiveHost(namespace):
                 r.raise_for_status()
                 data = r.json()
                 activeHost = clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
-                if activeHost == runningFailoverTargetHost: # if failover completed
+                leader = int(client.get('/leader')[0].decode())
+                if activeHost == runningFailoverTargetHost and leader == config["nodeId"]: # if failover completed
                     client.put(f"/failover/running/{namespace}", "0")
                     log.info(f"Failover of {namespace} to host {runningFailoverTargetHost} completed")
                 return clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]

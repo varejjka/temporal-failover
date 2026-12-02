@@ -98,8 +98,8 @@ def checkQuorum():
         return (False, None)
 
 def askOtherPeers(namespaces):
-    # TODO check opinion of other peers and if quorum true
-    pass
+    # TODO check opinion of other peers and if quorum return approved list
+    return namespaces
 
 def failover(namespaces):
     for namespace in namespaces:

@@ -3,6 +3,7 @@ import os
 import etcd3
 import requests
 import json
+import signal
 import subprocess
 import sys
 import logging
@@ -32,8 +33,16 @@ def getConfig():
     }
 
 def main():
+    running = True
+    def handleSigterm(signum, frame):
+        global running
+        log.info("Got SIGTERM, will stop after current iteration")
+        running = False
+
+    signal.signal(signal.SIGTERM, handleSigterm)    
+
     lastHeartbeatLogTime = time.monotonic()
-    while True:
+    while running:
         failedNs = updateNsStatus()
         client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update node heartbeat
         if config["quorum"] > 1:

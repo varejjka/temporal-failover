@@ -113,12 +113,15 @@ def askPeers(namespaces, nodes):
     peers = [n for n in nodes if n != config["nodeId"]]
     failedNs = []
     for ns in namespaces:
+        log.info(f"Will ask other nodes for status of namespace {ns['name']}")
         votes = 0
         for peer in peers:
             nsStatus = json.loads(client.get(f"/{peer}/ns/{ns['name']}")[0].decode())["status"]
             if nsStatus == "ERROR":
+                log.info(f"Node {peer} votes for namespace {ns['name']} failover")
                 votes += 1
         if votes >= config['quorum']:
+            log.info(f"Namespace {ns['name']} failover approved")
             failedNs.append(ns)
     return failedNs
 

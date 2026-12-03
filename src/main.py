@@ -20,7 +20,7 @@ def getConfig():
         "temporalHttpApiPort": os.getenv("TEMPORAL_HTTP_API_PORT", "7243"),
         "temporalGrpcPort": os.getenv("TEMPORAL_GRPC_PORT", "7233"),
         "nodeId": int(os.getenv("NODE_ID", "")),    # number
-        "nodeTimeout": int(os.getenv("NODE_TIMEOUT_SECONDS", "20")), # time after which a node is considered dead
+        "nodeTimeout": int(os.getenv("NODE_TIMEOUT_SECONDS", "20")), # time after which a failover node is considered dead
         "allNodesIds": {int(i.strip()) for i in os.getenv("ALL_NODE_IDS", "1,2,3").split(",")},
         "etcdHost": os.getenv("ETCD_HOST", "temporal-haproxy"),
         "etcdPort": os.getenv("ETCD_PORT", "2379"),

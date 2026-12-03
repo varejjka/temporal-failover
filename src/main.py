@@ -99,7 +99,7 @@ def checkQuorum():
             log.warning(f"Peer {peer} failed (heartbeat expired). Last heartbeat received at: {datetime.fromtimestamp(lastHeartbeat, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}")
 
     if len(liveNodes) >= config["quorum"]:  # if quorum 
-        leader = int(client.get('/leader')[0].decode())
+        leader = getLeader()
         if leader in failedNodes:
             log.warning(f"Leader {leader} failed heartbeat")
             leader = electNewLeader(liveNodes)
@@ -206,6 +206,9 @@ def initLeader(): # Первоначальная установка лидера
         failure=[],
     )
 
+def getLeader():
+    return int(client.get('/leader')[0].decode())
+
 def getActiveHost(namespace):
     for _ in range(2): # 1 retry
         try:
@@ -217,7 +220,7 @@ def getActiveHost(namespace):
                 r.raise_for_status()
                 data = r.json()
                 activeHost = clusterMeta["hosts"][data["replicationConfig"]["activeClusterName"]]
-                leader = int(client.get('/leader')[0].decode())
+                leader = getLeader()
                 if leader == config["nodeId"]:
                     runningFailoverTargetHost = (client.get(f"/failover/running/{namespace}")[0] or b"0").decode() # if failover running for namespace
                     if activeHost == runningFailoverTargetHost: # if failover completed
@@ -252,5 +255,5 @@ if __name__ == "__main__":
     clusterMeta = getClusterMeta()
     client = etcd3.client(host=config["etcdHost"], port=config["etcdPort"], timeout=config["requestTimeout"])
     initLeader()
-    log.info(f"Started. My ID: {config['nodeId']}. Leader ID: {int(client.get('/leader')[0].decode())}")
+    log.info(f"Started. My ID: {config['nodeId']}. Leader ID: {getLeader()}")
     main()

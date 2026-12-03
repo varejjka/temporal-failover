@@ -40,9 +40,9 @@ def main():
         failedNs = updateNsStatus()
         client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update node heartbeat
         if config["quorum"] > 1:
-            isQuorum, leader = checkQuorum()
-            if isQuorum and config["nodeId"] == leader:
-                failedNsApproved = askOtherPeers(failedNs)
+            liveNodes, leader = checkQuorum()
+            if len(liveNodes) >= config["quorum"] and config["nodeId"] == leader:
+                failedNsApproved = askPeers(failedNs, liveNodes)
                 failover(failedNsApproved)
         else:
             leader = 1    
@@ -103,14 +103,24 @@ def checkQuorum():
         if leader in failedNodes:
             log.warning(f"Leader {leader} failed heartbeat")
             leader = electNewLeader(liveNodes)
-        return (True, leader)
+        return (liveNodes, leader)
     else:
         log.error(f"No quorum. Live nodes: {liveNodes}")
-        return (False, None)
+        return (liveNodes, None)
 
-def askOtherPeers(namespaces):
-    # TODO check opinion of other peers and if quorum return approved list
-    return namespaces
+# Get approve from quorum nodes
+def askPeers(namespaces, nodes):
+    peers = [n for n in nodes if n != config["nodeId"]]
+    failedNs = []
+    for ns in namespaces:
+        votes = 0
+        for peer in peers:
+            nsStatus = json.loads(client.get(f"/{peer}/ns/{ns['name']}")[0].decode())["status"]
+            if nsStatus == "ERROR":
+                votes += 1
+        if votes >= config['quorum']:
+            failedNs.append(ns)
+    return failedNs
 
 def failover(namespaces):
     for namespace in namespaces:

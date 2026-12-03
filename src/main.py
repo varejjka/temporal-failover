@@ -13,24 +13,24 @@ from datetime import datetime, timezone
 
 def getConfig():
     return {
-        "temporalNamespaces": [i.strip() for i in os.getenv("TEMPORAL_NAMESPACES", "default").split(",")],
-        "temporalClusterMeta": json.loads(os.getenv("TEMPORAL_CLUSTER_META", "{}")),
+        "temporalNamespaces": [i.strip() for i in os.getenv("TEMPORAL_NAMESPACES", "default").split(",")],  # comma separated list
+        "temporalClusterMeta": json.loads(os.getenv("TEMPORAL_CLUSTER_META", "{}")),    # example '{"active": "temporal-frontend", "temporal-b": "temporal-b-frontend"}'    
         "temporalHttpApiProto": os.getenv("TEMPORAL_HTTP_API_PROTO", "http"),
         "temporalHttpApiProxyUrl": os.getenv("TEMPORAL_HTTP_API_PROXY_URL", "http://temporal-haproxy:7243"), # load balancer url!
         "temporalHttpApiPort": os.getenv("TEMPORAL_HTTP_API_PORT", "7243"),
         "temporalGrpcPort": os.getenv("TEMPORAL_GRPC_PORT", "7233"),
-        "nodeId": int(os.getenv("NODE_ID", "")),
-        "nodeTimeout": int(os.getenv("NODE_TIMEOUT_SECONDS", "20")), # time after which a node is considered dead
+        "nodeId": int(os.getenv("NODE_ID", "")),    # number
+        "nodeTimeout": int(os.getenv("NODE_TIMEOUT_SECONDS", "20")), # time after which a failover node is considered dead
         "allNodesIds": {int(i.strip()) for i in os.getenv("ALL_NODE_IDS", "1,2,3").split(",")},
         "etcdHost": os.getenv("ETCD_HOST", "temporal-haproxy"),
         "etcdPort": os.getenv("ETCD_PORT", "2379"),
         "quorum": int(os.getenv("QUORUM", "2")),
         "checkInterval": int(os.getenv("CHECK_INTERVAL_SECONDS", "5")),
-        "requestTimeout": int(os.getenv("REQUEST_TIMEOUT_SECONDS", "3")), # таймаут для запросов к temporal и etcd
+        "requestTimeout": int(os.getenv("REQUEST_TIMEOUT_SECONDS", "3")), # timeout for requests to temporal and etcd
         "logHeartbeatInterval": int(os.getenv("LOG_HEARTBEAT_INTERVAL_SECONDS", "300")),
-        "failedFailoverRetryInterval": int(os.getenv("FAILOVER_RETRY_INTERVAL_SECONDS", "300")),
+        "failedFailoverRetryInterval": int(os.getenv("FAILOVER_RETRY_INTERVAL_SECONDS", "300")), # retry failed failover attempt after this
         "dryRun": int(os.getenv("FAILOVER_DRY_RUN", "0")),
-        "gracePeriod": int(os.getenv("FAILOVER_GRACE_PERIOD_SECONDS", "60"))
+        "gracePeriod": int(os.getenv("FAILOVER_GRACE_PERIOD_SECONDS", "60")) # time to wait before failover attempt
     }
 
 def main():
@@ -40,9 +40,9 @@ def main():
         failedNs = updateNsStatus()
         client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update node heartbeat
         if config["quorum"] > 1:
-            isQuorum, leader = checkQuorum()
-            if isQuorum and config["nodeId"] == leader:
-                failedNsApproved = askOtherPeers(failedNs)
+            liveNodes, leader = checkQuorum()
+            if len(liveNodes) >= config["quorum"] and config["nodeId"] == leader:
+                failedNsApproved = askPeers(failedNs, liveNodes)
                 failover(failedNsApproved)
         else:
             leader = 1    
@@ -103,14 +103,27 @@ def checkQuorum():
         if leader in failedNodes:
             log.warning(f"Leader {leader} failed heartbeat")
             leader = electNewLeader(liveNodes)
-        return (True, leader)
+        return (liveNodes, leader)
     else:
         log.error(f"No quorum. Live nodes: {liveNodes}")
-        return (False, None)
+        return (liveNodes, None)
 
-def askOtherPeers(namespaces):
-    # TODO check opinion of other peers and if quorum return approved list
-    return namespaces
+# Get approve from quorum nodes
+def askPeers(namespaces, nodes):
+    peers = [n for n in nodes if n != config["nodeId"]]
+    failedNs = []
+    for ns in namespaces:
+        log.info(f"Will ask other nodes for status of namespace {ns['name']}")
+        votes = 0
+        for peer in peers:
+            nsStatus = json.loads(client.get(f"/{peer}/ns/{ns['name']}")[0].decode())["status"]
+            if nsStatus == "ERROR":
+                log.info(f"Node {peer} votes for namespace {ns['name']} failover")
+                votes += 1
+        if votes >= config['quorum']:
+            log.info(f"Namespace {ns['name']} failover approved")
+            failedNs.append(ns)
+    return failedNs
 
 def failover(namespaces):
     for namespace in namespaces:
@@ -239,5 +252,5 @@ if __name__ == "__main__":
     clusterMeta = getClusterMeta()
     client = etcd3.client(host=config["etcdHost"], port=config["etcdPort"], timeout=config["requestTimeout"])
     initLeader()
-    log.info("Started")
+    log.info(f"Started. My ID: {config['nodeId']}. Leader ID: {int(client.get('/leader')[0].decode())}")
     main()

@@ -13,24 +13,24 @@ from datetime import datetime, timezone
 
 def getConfig():
     return {
-        "temporalNamespaces": [i.strip() for i in os.getenv("TEMPORAL_NAMESPACES", "default").split(",")],
-        "temporalClusterMeta": json.loads(os.getenv("TEMPORAL_CLUSTER_META", "{}")),
+        "temporalNamespaces": [i.strip() for i in os.getenv("TEMPORAL_NAMESPACES", "default").split(",")],  # comma separated list
+        "temporalClusterMeta": json.loads(os.getenv("TEMPORAL_CLUSTER_META", "{}")),    # example '{"active": "temporal-frontend", "temporal-b": "temporal-b-frontend"}'    
         "temporalHttpApiProto": os.getenv("TEMPORAL_HTTP_API_PROTO", "http"),
         "temporalHttpApiProxyUrl": os.getenv("TEMPORAL_HTTP_API_PROXY_URL", "http://temporal-haproxy:7243"), # load balancer url!
         "temporalHttpApiPort": os.getenv("TEMPORAL_HTTP_API_PORT", "7243"),
         "temporalGrpcPort": os.getenv("TEMPORAL_GRPC_PORT", "7233"),
-        "nodeId": int(os.getenv("NODE_ID", "")),
+        "nodeId": int(os.getenv("NODE_ID", "")),    # number
         "nodeTimeout": int(os.getenv("NODE_TIMEOUT_SECONDS", "20")), # time after which a node is considered dead
         "allNodesIds": {int(i.strip()) for i in os.getenv("ALL_NODE_IDS", "1,2,3").split(",")},
         "etcdHost": os.getenv("ETCD_HOST", "temporal-haproxy"),
         "etcdPort": os.getenv("ETCD_PORT", "2379"),
         "quorum": int(os.getenv("QUORUM", "2")),
         "checkInterval": int(os.getenv("CHECK_INTERVAL_SECONDS", "5")),
-        "requestTimeout": int(os.getenv("REQUEST_TIMEOUT_SECONDS", "3")), # таймаут для запросов к temporal и etcd
+        "requestTimeout": int(os.getenv("REQUEST_TIMEOUT_SECONDS", "3")), # timeout for requests to temporal and etcd
         "logHeartbeatInterval": int(os.getenv("LOG_HEARTBEAT_INTERVAL_SECONDS", "300")),
-        "failedFailoverRetryInterval": int(os.getenv("FAILOVER_RETRY_INTERVAL_SECONDS", "300")),
+        "failedFailoverRetryInterval": int(os.getenv("FAILOVER_RETRY_INTERVAL_SECONDS", "300")), # retry failed failover attempt after this
         "dryRun": int(os.getenv("FAILOVER_DRY_RUN", "0")),
-        "gracePeriod": int(os.getenv("FAILOVER_GRACE_PERIOD_SECONDS", "60"))
+        "gracePeriod": int(os.getenv("FAILOVER_GRACE_PERIOD_SECONDS", "60")) # time to wait before failover attempt
     }
 
 def main():

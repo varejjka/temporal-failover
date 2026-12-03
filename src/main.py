@@ -252,5 +252,5 @@ if __name__ == "__main__":
     clusterMeta = getClusterMeta()
     client = etcd3.client(host=config["etcdHost"], port=config["etcdPort"], timeout=config["requestTimeout"])
     initLeader()
-    log.info("Started")
+    log.info(f"Started. My ID: {config['nodeId']}. Leader ID: {int(client.get('/leader')[0].decode())}")
     main()

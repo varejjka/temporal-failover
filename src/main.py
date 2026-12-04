@@ -8,8 +8,17 @@ import subprocess
 import sys
 import threading
 import logging
+import uvicorn
 from requests.exceptions import HTTPError
 from datetime import datetime, timezone
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+
+log = logging.getLogger(__name__)
+stop = threading.Event()
+failed = threading.Event()
+state = {"last_ok": None}
+app = FastAPI()
 
 def getConfig():
     return {
@@ -33,26 +42,43 @@ def getConfig():
         "gracePeriod": int(os.getenv("FAILOVER_GRACE_PERIOD_SECONDS", "60")) # time to wait before failover attempt
     }
 
-def main():
-    signal.signal(signal.SIGTERM, handleSigterm)
-    lastHeartbeatLogTime = time.monotonic()
-    while not stop.is_set():
-        failedNs = updateNsStatus()
-        client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update node heartbeat
-        if config["quorum"] > 1:
-            liveNodes, leader = checkQuorum()
-            if len(liveNodes) >= config["quorum"] and config["nodeId"] == leader:
-                failedNsApproved = askPeers(failedNs, liveNodes)
-                failover(failedNsApproved)
-        else:
-            leader = 1    
-            failover(failedNs)
-        lastHeartbeatLogTime = logHeartBeat(lastHeartbeatLogTime, leader)
-        stop.wait(config["checkInterval"])
-    log.info("Got SIGTERM.")
-
-def handleSigterm(signum, frame):
+def onSigterm(signum, frame):
     stop.set()
+
+def main():
+    signal.signal(signal.SIGTERM, onSigterm) 
+    t = threading.Thread(target=worker, name="worker")
+    t.start()
+    try:
+        uvicorn.run(app, host="0.0.0.0", port=8080, log_config=None)
+    finally:
+        stop.set()
+        t.join(timeout=30)
+    if failed.is_set():
+        sys.exit(1)
+
+def worker():
+    try:
+        lastHeartbeatLogTime = time.monotonic()
+        while not stop.is_set():
+            failedNs = updateNsStatus()
+            client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update node heartbeat
+            if config["quorum"] > 1:
+                liveNodes, leader = checkQuorum()
+                if len(liveNodes) >= config["quorum"] and config["nodeId"] == leader:
+                    failedNsApproved = askPeers(failedNs, liveNodes)
+                    failover(failedNsApproved)
+            else:
+                leader = 1    
+                failover(failedNs)
+            lastHeartbeatLogTime = logHeartBeat(lastHeartbeatLogTime, leader)
+            state["last_ok"] = time.time()
+            stop.wait(config["checkInterval"])
+        log.info("Worker stopped.")
+    except BaseException:
+        log.exception("worker crashed")
+        failed.set()
+        os.kill(os.getpid(), signal.SIGTERM)         
 
 def logHeartBeat(logTime, leader):
     now = time.monotonic()
@@ -242,6 +268,13 @@ def getHostStatus(host, namespace):
         return "ERROR"
     return "OK"
 
+@app.get("/healthz")
+def healthz():
+    last = state["last_ok"]
+    if failed.is_set() or last is None or time.time() - last > 60:
+        return JSONResponse({"status": "stale", "last_ok": last}, status_code=503)
+    return {"status": "ok", "last_ok": last}
+
 if __name__ == "__main__":
     logging.basicConfig(
         stream=sys.stdout,
@@ -249,8 +282,6 @@ if __name__ == "__main__":
         format="%(asctime)s %(levelname)s %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S"
     )
-    log = logging.getLogger(__name__)
-    stop = threading.Event()
     config = getConfig()
     clusterMeta = getClusterMeta()
     client = etcd3.client(host=config["etcdHost"], port=config["etcdPort"], timeout=config["requestTimeout"])

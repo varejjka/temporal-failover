@@ -1,2 +1,4 @@
 python3-etcd3
 requests
+fastapi
+uvicorn[standard]

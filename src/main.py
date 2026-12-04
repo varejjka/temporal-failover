@@ -278,8 +278,6 @@ if __name__ == "__main__":
         format="%(asctime)s %(levelname)s %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S"
     )
-    log = logging.getLogger(__name__)
-    stop = threading.Event()
     config = getConfig()
     clusterMeta = getClusterMeta()
     client = etcd3.client(host=config["etcdHost"], port=config["etcdPort"], timeout=config["requestTimeout"])

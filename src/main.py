@@ -8,8 +8,17 @@ import subprocess
 import sys
 import threading
 import logging
+import uvicorn
 from requests.exceptions import HTTPError
 from datetime import datetime, timezone
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+
+log = logging.getLogger(__name__)
+stop = threading.Event()
+failed = threading.Event()
+state = {"last_ok": None}
+app = FastAPI()
 
 def getConfig():
     return {
@@ -34,25 +43,41 @@ def getConfig():
     }
 
 def main():
-    signal.signal(signal.SIGTERM, handleSigterm)
-    lastHeartbeatLogTime = time.monotonic()
-    while not stop.is_set():
-        failedNs = updateNsStatus()
-        client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update node heartbeat
-        if config["quorum"] > 1:
-            liveNodes, leader = checkQuorum()
-            if len(liveNodes) >= config["quorum"] and config["nodeId"] == leader:
-                failedNsApproved = askPeers(failedNs, liveNodes)
-                failover(failedNsApproved)
-        else:
-            leader = 1    
-            failover(failedNs)
-        lastHeartbeatLogTime = logHeartBeat(lastHeartbeatLogTime, leader)
-        stop.wait(config["checkInterval"])
-    log.info("Got SIGTERM.")
+    t = threading.Thread(target=worker, name="worker")
+    t.start()
+    try:
+        uvicorn.run(app, host="0.0.0.0", port=8080, log_config=None)
+    finally:
+        stop.set()
+        t.join(timeout=30)
+    if failed.is_set():
+        sys.exit(1)
 
-def handleSigterm(signum, frame):
-    stop.set()
+def worker():
+    try:
+        lastHeartbeatLogTime = time.monotonic()
+        while not stop.is_set():
+            failedNs = updateNsStatus()
+            client.put(f"/{config['nodeId']}/heartbeat", str(int(time.time()))) # update node heartbeat
+            if config["quorum"] > 1:
+                liveNodes, leader = checkQuorum()
+                if len(liveNodes) >= config["quorum"] and config["nodeId"] == leader:
+                    failedNsApproved = askPeers(failedNs, liveNodes)
+                    failover(failedNsApproved)
+            else:
+                leader = 1    
+                failover(failedNs)
+            lastHeartbeatLogTime = logHeartBeat(lastHeartbeatLogTime, leader)
+            state["last_ok"] = time.time()
+            stop.wait(config["checkInterval"])
+        log.info("Worker stopped.")
+    except BaseException:
+        log.exception("worker crashed")
+        failed.set()
+        os.kill(os.getpid(), signal.SIGTERM)         
+
+# def handleSigterm(signum, frame):
+#     stop.set()
 
 def logHeartBeat(logTime, leader):
     now = time.monotonic()
@@ -241,6 +266,13 @@ def getHostStatus(host, namespace):
         log.info(f"Check host {host} failed for {namespace}")
         return "ERROR"
     return "OK"
+
+@app.get("/healthz")
+def healthz():
+    last = state["last_ok"]
+    if failed.is_set() or last is None or time.time() - last > 60:
+        return JSONResponse({"status": "stale", "last_ok": last}, status_code=503)
+    return {"status": "ok", "last_ok": last}
 
 if __name__ == "__main__":
     logging.basicConfig(

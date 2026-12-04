@@ -76,9 +76,6 @@ def worker():
         failed.set()
         os.kill(os.getpid(), signal.SIGTERM)         
 
-# def handleSigterm(signum, frame):
-#     stop.set()
-
 def logHeartBeat(logTime, leader):
     now = time.monotonic()
     if now - logTime >= config["logHeartbeatInterval"]:

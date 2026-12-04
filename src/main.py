@@ -42,7 +42,11 @@ def getConfig():
         "gracePeriod": int(os.getenv("FAILOVER_GRACE_PERIOD_SECONDS", "60")) # time to wait before failover attempt
     }
 
+def onSigterm(signum, frame):
+    stop.set()
+
 def main():
+    signal.signal(signal.SIGTERM, onSigterm) 
     t = threading.Thread(target=worker, name="worker")
     t.start()
     try:

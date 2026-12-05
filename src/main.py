@@ -96,7 +96,7 @@ def updateNsStatus():
         if host in ("ERROR", "NOT_FOUND"):
             log.warning(f"Skip namespace {namespace}")
             continue
-        status = getHostStatus(host, namespace)
+        status = getHostStatus(host)
         if status == "OK":
             ts = str(int(time.time()))
         if status == "ERROR":
@@ -168,7 +168,7 @@ def failover(namespaces):
         candidateHosts = set(clusterMeta["names"]) - {failedHost}
         if candidateHosts:
             for host in candidateHosts:
-                if getHostStatus(host, namespace["name"]) == "OK":
+                if getHostStatus(host) == "OK":
                     failoverNs(namespace["name"], host)
                     break
                 else:
@@ -259,13 +259,15 @@ def getActiveHost(namespace):
             continue
     return "ERROR"
 
-def getHostStatus(host, namespace):
+# Host healthcheck
+def getHostStatus(host):
+    msg = f"Check host {host} failed"
     try:
-        r = requests.get(f"{config['temporalHttpApiProto']}://{host}:{config['temporalHttpApiPort']}/api/v1/namespaces/{namespace}", timeout=config["requestTimeout"])
+        r = requests.get(f"{config['temporalHttpApiProto']}://{host}:{config['temporalHttpApiPort']}/api/v1/system-info", timeout=config["requestTimeout"])
         if r.status_code != 200:
-            raise HTTPError("Check active host failed", response=r)
+            raise HTTPError(msg, response=r)
     except requests.exceptions.RequestException as e:
-        log.info(f"Check host {host} failed for {namespace}")
+        log.info(msg)
         return "ERROR"
     return "OK"
 

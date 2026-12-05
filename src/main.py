@@ -39,6 +39,7 @@ def getConfig():
         "logHeartbeatInterval": int(os.getenv("LOG_HEARTBEAT_INTERVAL_SECONDS", "300")),
         "failedFailoverRetryInterval": int(os.getenv("FAILOVER_RETRY_INTERVAL_SECONDS", "300")), # retry failed failover attempt after this
         "dryRun": int(os.getenv("FAILOVER_DRY_RUN", "0")),
+        "accessLogs": os.getenv("FAILOVER_ACCESS_LOGS_ENABLED", "0") == "1",
         "gracePeriod": int(os.getenv("FAILOVER_GRACE_PERIOD_SECONDS", "60")) # time to wait before failover attempt
     }
 
@@ -50,7 +51,7 @@ def main():
     t = threading.Thread(target=worker, name="worker")
     t.start()
     try:
-        uvicorn.run(app, host="0.0.0.0", port=8080, log_config=None)
+        uvicorn.run(app, host="0.0.0.0", port=8080, access_log=config["accessLogs"])
     finally:
         stop.set()
         t.join(timeout=30)

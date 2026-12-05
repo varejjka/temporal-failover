@@ -261,12 +261,13 @@ def getActiveHost(namespace):
 
 # Host healthcheck
 def getHostStatus(host):
+    msg = f"Check host {host} failed"
     try:
         r = requests.get(f"{config['temporalHttpApiProto']}://{host}:{config['temporalHttpApiPort']}/api/v1/system-info", timeout=config["requestTimeout"])
         if r.status_code != 200:
-            raise HTTPError("Check active host failed", response=r)
+            raise HTTPError(msg, response=r)
     except requests.exceptions.RequestException as e:
-        log.info(f"Check host {host} failed for")
+        log.info(msg)
         return "ERROR"
     return "OK"
 
